@@ -26,6 +26,8 @@ export default function CreateTournamentModal({ open, onClose, onCreated }: {
   const [customClock, setCustomClock] = useState('30')
   const [rounds, setRounds] = useState(3)
   const [date, setDate] = useState(today())
+  const [mode, setMode] = useState<'online' | 'offline'>('online')
+  const [venue, setVenue] = useState('')
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -51,6 +53,8 @@ export default function CreateTournamentModal({ open, onClose, onCreated }: {
         clock_minutes: clockMinutes,
         event_date: date,
         total_rounds: rounds,
+        mode,
+        venue: mode === 'offline' && venue.trim() ? venue.trim() : null,
       })
       .select('*')
       .single()
@@ -66,6 +70,18 @@ export default function CreateTournamentModal({ open, onClose, onCreated }: {
       <div className="form-row">
         <label>Tournament name</label>
         <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Friday Chess Night" autoFocus />
+      </div>
+      <div className="form-row">
+        <label>Where is it being played?</label>
+        <div className="choice-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+          <button type="button" className={'choice' + (mode === 'online' ? ' selected' : '')} onClick={() => setMode('online')}>
+            <b>Online</b><small>Players log in from anywhere</small>
+          </button>
+          <button type="button" className={'choice' + (mode === 'offline' ? ' selected' : '')} onClick={() => setMode('offline')}>
+            <b>In person</b><small>Over the board, you enter results</small>
+          </button>
+        </div>
+        {mode === 'offline' && <input className="field" style={{ marginTop: 8 }} value={venue} onChange={(e) => setVenue(e.target.value)} placeholder="Venue (optional), e.g. KTTC Main Hall" maxLength={60} />}
       </div>
       <div className="form-row">
         <label>Game speed</label>

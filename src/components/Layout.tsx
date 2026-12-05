@@ -14,7 +14,6 @@ function titleFor(p: string, first: string) {
   if (/\/tv$/.test(p)) return 'TV display'
   if (/^\/tournaments\/.+/.test(p)) return 'Control room'
   if (p.startsWith('/players')) return 'Players'
-  if (p.startsWith('/billing')) return 'Billing'
   if (p.startsWith('/settings')) return 'Settings'
   return first ? `${greeting()}, ${first}` : greeting()
 }
@@ -32,7 +31,6 @@ export default function Layout() {
 
   const name = profile?.full_name || user?.email?.split('@')[0] || 'Organiser'
   const first = name.split(' ')[0]
-  const pro = profile?.plan === 'pro'
   const today = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 
   return (
@@ -42,24 +40,16 @@ export default function Layout() {
 
         <div className="org">
           <span className="org-av" />
-          <div><b>{name}</b><small>{pro ? 'Pro plan' : 'Free plan'}</small></div>
+          <div><b>{name}</b><small>Organiser</small></div>
         </div>
 
         <div className="nav-label">Workspace</div>
         <NavLink to="/tournaments" className={link}><span className="ico"><Icon name="trophy" /></span>Tournaments</NavLink>
         <NavLink to="/players" className={link}><span className="ico"><Icon name="users" /></span>Players</NavLink>
         <div className="nav-label" style={{ marginTop: 14 }}>Account</div>
-        <NavLink to="/billing" className={link}><span className="ico"><Icon name="card" /></span>Billing</NavLink>
         <NavLink to="/settings" className={link}><span className="ico"><Icon name="sliders" /></span>Settings</NavLink>
 
         <div className="side-bottom">
-          {!pro && (
-            <div className="plan-card">
-              <strong>Free plan</strong>
-              <p>One event per month, up to 12 players.</p>
-              <Link to="/billing" className="btn btn-outline btn-sm" style={{ width: '100%' }}>See Pro</Link>
-            </div>
-          )}
           {menu && (
             <div className="user-menu">
               <Link to="/settings">Account settings</Link>

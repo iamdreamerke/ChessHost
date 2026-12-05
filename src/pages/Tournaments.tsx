@@ -1,5 +1,5 @@
 import Icon from '../components/Icon'
-import { canLateJoin } from '../lib/utils'
+import { canLateJoin, modeLabel } from '../lib/utils'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -15,7 +15,7 @@ import {
 import type { Player, Tournament } from '../lib/types'
 
 export default function Tournaments() {
-  const { user, profile } = useAuth()
+  const { user } = useAuth()
   const nav = useNavigate()
   const [ts, setTs] = useState<Tournament[]>([])
   const [players, setPlayers] = useState<Player[]>([])
@@ -66,15 +66,6 @@ export default function Tournaments() {
     return { hosted, hours: (minutes / 60).toFixed(1), certs }
   }, [players, ts, gamesPlayed, past, byT])
 
-  const usedThisMonth = useMemo(() => {
-    const now = new Date()
-    return ts.some((t) => { const d = new Date(t.created_at); return d.getUTCFullYear() === now.getUTCFullYear() && d.getUTCMonth() === now.getUTCMonth() })
-  }, [ts])
-  const nextUnlock = useMemo(() => {
-    const n = new Date()
-    return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() + 1, 1)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })
-  }, [])
-
   async function start(t: Tournament) {
     setMsg('')
     try {
@@ -99,15 +90,6 @@ export default function Tournaments() {
       </div>
 
       {msg && <div className="notice">{msg}</div>}
-
-      {profile?.plan === 'free' && usedThisMonth && (
-        <div className="banner">
-          <div className="banner-left">
-            <div><strong>Your free event has been used this month</strong><p>Your next free event unlocks {nextUnlock}. Upgrade to host without limits.</p></div>
-          </div>
-          <Link to="/billing" className="btn btn-outline">Upgrade</Link>
-        </div>
-      )}
 
       <div className="stats">
         <div className="stat"><div className="stat-top">Total tournaments</div><div className="stat-num">{ts.length}</div><div className="stat-note">Across your community</div></div>
@@ -135,7 +117,7 @@ export default function Tournaments() {
             return (
               <article className="event-card" key={t.id}>
                 <div className="event-top">
-                  <div><div className="event-title">{t.name}</div><div className="event-date">{FORMAT_LABEL[t.format]} · {fmtDateShort(t.event_date)}</div></div>
+                  <div><div className="event-title">{t.name}</div><div className="event-date">{FORMAT_LABEL[t.format]} · {modeLabel(t)} · {fmtDateShort(t.event_date)}</div></div>
                   <span className={'status ' + t.status}>{t.status === 'live' ? `Live · Round ${t.current_round}` : 'Draft'}</span>
                 </div>
                 <div className="event-meta">

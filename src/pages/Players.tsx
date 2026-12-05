@@ -6,7 +6,6 @@ import { AddMemberModal, ImportModal } from '../components/modals/MemberModals'
 import { fmtDateMed } from '../lib/utils'
 import type { Member } from '../lib/types'
 
-const CAPACITY = 1000
 
 export default function Players() {
   const { user } = useAuth()
@@ -29,6 +28,11 @@ export default function Players() {
   }, [user])
 
   useEffect(() => { load() }, [load])
+
+  const addedThisMonth = useMemo(() => {
+    const n = new Date()
+    return members.filter((m) => { const d = new Date(m.created_at); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() }).length
+  }, [members])
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -55,7 +59,7 @@ export default function Players() {
 
       <div className="stats" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>
         <div className="stat"><div className="stat-top">Saved members</div><div className="stat-num">{members.length}</div><div className="stat-note">Your community roster</div></div>
-        <div className="stat"><div className="stat-top">Member capacity</div><div className="stat-num">{members.length} <small>/ {CAPACITY.toLocaleString()}</small></div><div className="stat-note">Free on every plan</div></div>
+        <div className="stat"><div className="stat-top">Added this month</div><div className="stat-num">{addedThisMonth}</div><div className="stat-note">New to your roster</div></div>
         <div className="stat"><div className="stat-top">Events played</div><div className="stat-num">{events}</div><div className="stat-note">Tournament history</div></div>
       </div>
 

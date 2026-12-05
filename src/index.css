@@ -394,3 +394,5 @@ select option{background:#1b1b1b;color:#eee}
 /* late entries */
 .late-box{border:1px solid var(--line2);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px}
 .late-box .chip-row{margin:8px 0 0}
+
+.control .notice.conn{max-width:1280px;margin:0 auto 14px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}

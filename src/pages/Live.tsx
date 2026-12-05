@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useTournament } from '../hooks/useTournament'
 import { computeStandings, fmtPoints } from '../lib/standings'
-import { FORMAT_LABEL, SPEED_LABEL, clockLabel, fmtDateShort, resultText } from '../lib/utils'
+import { FORMAT_LABEL, SPEED_LABEL, clockLabel, fmtDateShort, modeLabel, resultText } from '../lib/utils'
 
 const two = (n: number) => String(n).padStart(2, '0')
 const read = (k: string) => { try { return localStorage.getItem(k) ?? '' } catch { return '' } }
@@ -52,7 +52,7 @@ export default function Live() {
     <div className="live-wrap">
       <div className="live-head">
         <div>
-          <div className="eyebrow">{FORMAT_LABEL[t.format]} · {SPEED_LABEL[t.speed]} · {clockLabel(t)}</div>
+          <div className="eyebrow">{FORMAT_LABEL[t.format]} · {SPEED_LABEL[t.speed]} · {clockLabel(t)} · {modeLabel(t)}</div>
           <h1>{t.name}</h1>
           <p className="sub">{fmtDateShort(t.event_date)}{t.status === 'live' ? ` · Round ${t.current_round} of ${t.total_rounds}` : ''}</p>
         </div>

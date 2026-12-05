@@ -3,7 +3,6 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useAuth } from './hooks/useAuth'
 import { isConfigured } from './lib/supabase'
-import Billing from './pages/Billing'
 import Control from './pages/Control'
 import Join from './pages/Join'
 import Live from './pages/Live'
@@ -54,7 +53,7 @@ export default function App() {
         <Route path="/tournaments/:id/standings" element={<Standings />} />
         <Route path="/tournaments/:id/tv" element={<TvPage />} />
         <Route path="/players" element={<Players />} />
-        <Route path="/billing" element={<Billing />} />
+        <Route path="/billing" element={<Navigate to="/tournaments" replace />} />
         <Route path="/settings" element={<Settings />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

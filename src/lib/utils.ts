@@ -37,8 +37,6 @@ export const resultText = (r: Result | null) => (r === '1-0' ? '1 — 0' : r ===
 
 export function friendlyError(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e)
-  if (m.includes('FREE_LIMIT_EVENTS')) return 'The Free plan includes 1 event per month. Upgrade to Pro to host without limits.'
-  if (m.includes('FREE_LIMIT_PLAYERS')) return 'The Free plan allows up to 12 players per event. Upgrade to Pro for unlimited players.'
   if (m.includes('Invalid login credentials')) return 'Wrong email or password.'
   return m
 }
@@ -51,3 +49,7 @@ export const liveUrl = (slug: string) => `${appUrl()}live/${slug}`
 /** Late entries: Swiss only, while live, and before the final round (later rounds re-pair everyone anyway). */
 export const canLateJoin = (t: Pick<Tournament, 'status' | 'format' | 'current_round' | 'total_rounds'>) =>
   t.status === 'live' && t.format === 'swiss' && t.current_round < t.total_rounds
+
+/** 'In person · Kericho Hall' / 'Online' (older tournaments have no mode: treated as online). */
+export const modeLabel = (t: { mode?: string | null; venue?: string | null }) =>
+  t.mode === 'offline' ? (t.venue ? `In person · ${t.venue}` : 'In person') : 'Online'

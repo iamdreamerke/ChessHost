@@ -9,7 +9,6 @@ create table public.profiles (
   id          uuid primary key references auth.users(id) on delete cascade,
   full_name   text not null default '',
   email       text,
-  plan        text not null default 'free' check (plan in ('free','pro')),
   created_at  timestamptz not null default now()
 );
 
@@ -35,6 +34,8 @@ create table public.tournaments (
   slug               text not null unique default encode(gen_random_bytes(5), 'hex'),
   registration_open  boolean not null default true,
   tv_theme           text not null default 'casual' check (tv_theme in ('casual','esports','kids')),
+  mode               text not null default 'online' check (mode in ('online','offline')),
+  venue              text,
   created_at         timestamptz not null default now()
 );
 
@@ -72,45 +73,6 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
 
--- ---------- Free plan limits (1 event / month, 12 players) ----------
-create or replace function public.owner_plan(uid uuid) returns text
-language sql stable security definer set search_path = public as $$
-  select plan from public.profiles where id = uid
-$$;
-
-create or replace function public.enforce_tournament_limit() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  if public.owner_plan(new.owner_id) = 'free' and exists (
-    select 1 from public.tournaments
-    where owner_id = new.owner_id
-      and date_trunc('month', created_at) = date_trunc('month', now())
-  ) then
-    raise exception 'FREE_LIMIT_EVENTS';
-  end if;
-  return new;
-end $$;
-
-create trigger tournaments_free_limit
-  before insert on public.tournaments
-  for each row execute function public.enforce_tournament_limit();
-
-create or replace function public.enforce_player_limit() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare owner uuid;
-begin
-  select owner_id into owner from public.tournaments where id = new.tournament_id;
-  if public.owner_plan(owner) = 'free'
-     and (select count(*) from public.players where tournament_id = new.tournament_id) >= 12 then
-    raise exception 'FREE_LIMIT_PLAYERS';
-  end if;
-  return new;
-end $$;
-
-create trigger players_free_limit
-  before insert on public.players
-  for each row execute function public.enforce_player_limit();
-
 -- ---------- public self-registration (QR / invite link) ----------
 create or replace function public.join_tournament(p_slug text, p_name text) returns uuid
 language plpgsql security definer set search_path = public as $$
@@ -139,7 +101,7 @@ alter table public.tournaments enable row level security;
 alter table public.players     enable row level security;
 alter table public.games       enable row level security;
 
--- profiles: you only see/edit yourself, and can never change your own plan
+-- profiles: you only see/edit yourself
 create policy "profile read own"   on public.profiles for select using (auth.uid() = id);
 create policy "profile update own" on public.profiles for update using (auth.uid() = id);
 revoke update on public.profiles from anon, authenticated;

@@ -2,7 +2,7 @@
 
 Chess tournament hosting app — React + Vite + TypeScript + Supabase, with the dark chess.com-style UI.
 
-**Features:** organiser accounts · create tournaments (Swiss / Round Robin / Knockout) · QR + link self-registration · saved player roster (CSV import) · auto pairings · result entry · live standings (Buchholz tie-break) · realtime TV display (Casual / Esports / Kids) · downloadable PNG/PDF certificates · Free/Pro plan limits.
+**Features:** organiser accounts · create tournaments (Swiss / Round Robin / Knockout) · QR + link self-registration · saved player roster (CSV import) · auto pairings · result entry · live standings (Buchholz tie-break) · realtime TV display (Casual / Esports / Kids) · downloadable PNG/PDF certificates · online and in-person events with offline-safe result entry · free for everyone, with no plans or limits.
 
 ## Setup (5 minutes)
 
@@ -20,14 +20,6 @@ Chess tournament hosting app — React + Vite + TypeScript + Supabase, with the 
    ```
 5. **While developing:** Dashboard → Authentication → Providers → Email → turn **off** "Confirm email" so sign-ups log in instantly.
 
-## Make yourself Pro (removes the 1-event/month and 12-player limits)
-
-Users can't change their own plan. Run this in the SQL editor:
-
-```sql
-update public.profiles set plan = 'pro' where email = 'you@example.com';
-```
-
 ## Routes
 
 | Route | Who | What |
@@ -40,7 +32,7 @@ update public.profiles set plan = 'pro' where email = 'you@example.com';
 | `/tournaments/:id/standings` | organiser | Full standings |
 | `/tournaments/:id/tv` | organiser | TV preview, theme picker, full screen |
 | `/players` | organiser | Saved roster, import CSV/TXT |
-| `/billing`, `/settings` | organiser | Plans, profile |
+| `/settings` | organiser | Profile |
 
 ## How tournaments work
 
@@ -55,7 +47,6 @@ update public.profiles set plan = 'pro' where email = 'you@example.com';
 - Row Level Security is on for every table. Organisers only write to their own data.
 - `tournaments`, `players` and `games` are **publicly readable** on purpose (the TV display and join page work without login). Don't put sensitive info in player names.
 - Public sign-up goes through the `join_tournament()` function, which checks that registration is open and enforces name rules and the Free-plan player cap.
-- Plan limits are enforced by database triggers, not just the UI.
 
 ## Deploy
 
@@ -67,6 +58,17 @@ Set the two `VITE_` env vars in the host, then add your deployed URL under Supab
 
 ## Not wired up yet
 
-- **Payments:** "Upgrade to Pro" shows a placeholder modal. Hook it to M-Pesa/Stripe and have your webhook set `profiles.plan = 'pro'`.
-- **AI rules assistant** (listed on the Pro card) is marketing copy only.
 - The control-room board is a decorative preview. Players play on their own boards (chess.com, OTB, etc.); you record the results.
+
+## Online or in-person events
+
+When you create a tournament, choose **Online** or **In person** (with an optional venue). In-person events are run over the board: you enter results in the control room as boards finish, and players can still register by QR code or link.
+
+### If the connection drops
+
+Results you enter while offline are saved on the device and shown immediately. A banner in the control room shows how many are waiting, and they sync automatically when the connection returns (or press **Sync now**). "Next round" waits until everything has synced.
+Limits: keep the control room tab open (don't refresh it while offline), and use one device for results during an outage.
+
+## Free for everyone
+
+There are no plans, payments or limits. Run `supabase/migration-open-access.sql` once to remove the old limits from an existing database.

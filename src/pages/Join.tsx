@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useTournament } from '../hooks/useTournament'
-import { FORMAT_LABEL, SPEED_LABEL, canLateJoin, clockLabel, fmtDateShort, friendlyError, liveUrl } from '../lib/utils'
+import { FORMAT_LABEL, SPEED_LABEL, canLateJoin, clockLabel, fmtDateShort, friendlyError, liveUrl, modeLabel } from '../lib/utils'
 
 export default function Join() {
   const { slug } = useParams()
@@ -38,7 +38,7 @@ export default function Join() {
           <>
             <div className="eyebrow" style={{ textAlign: 'center' }}>YOU'RE INVITED</div>
             <h1 style={{ marginTop: 6 }}>{t.name}</h1>
-            <p className="sub">{FORMAT_LABEL[t.format]} · {SPEED_LABEL[t.speed]} · {clockLabel(t)}<br />{fmtDateShort(t.event_date)}</p>
+            <p className="sub">{FORMAT_LABEL[t.format]} · {SPEED_LABEL[t.speed]} · {clockLabel(t)}<br />{fmtDateShort(t.event_date)} · {modeLabel(t)}</p>
 
             {joined ? (
               <><div className="notice ok" style={{ textAlign: 'center' }}>You're in, {joined}! {joinedRound ? `The current round is already underway, so you'll be paired from round ${joinedRound}.` : 'See you at the board.'}</div><a className="btn btn-primary full-btn" href={liveUrl(t.slug)}>Follow live fixtures & standings</a></>

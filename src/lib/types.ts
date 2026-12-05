@@ -2,13 +2,13 @@ export type Format = 'swiss' | 'round_robin' | 'knockout'
 export type Speed = 'blitz' | 'rapid' | 'social'
 export type Status = 'draft' | 'live' | 'finished'
 export type Result = '1-0' | '0-1' | '1/2-1/2'
+export type Mode = 'online' | 'offline'
 export type TvTheme = 'casual' | 'esports' | 'kids'
 
 export interface Profile {
   id: string
   full_name: string
   email: string | null
-  plan: 'free' | 'pro'
 }
 
 export interface Member {
@@ -30,6 +30,8 @@ export interface Tournament {
   status: Status
   current_round: number
   total_rounds: number
+  mode: Mode
+  venue: string | null
   slug: string
   registration_open: boolean
   tv_theme: TvTheme

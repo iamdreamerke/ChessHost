@@ -1,5 +1,5 @@
 import Icon from '../components/Icon'
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ChessBoard from '../components/ChessBoard'
 import InviteModal from '../components/modals/InviteModal'
@@ -8,8 +8,9 @@ import { useAuth } from '../hooks/useAuth'
 import { useTournament } from '../hooks/useTournament'
 import { supabase } from '../lib/supabase'
 import { advanceRound, startTournament } from '../lib/actions'
+import { dropPending, flushOutbox, isNetworkError, queueResult, readOutbox, type PendingResult } from '../lib/outbox'
 import { computeStandings, fmtPoints } from '../lib/standings'
-import { FORMAT_LABEL, SPEED_LABEL, boardClock, canLateJoin, fmtDateWeekday, friendlyError, initials, liveUrl, resultText } from '../lib/utils'
+import { FORMAT_LABEL, SPEED_LABEL, boardClock, canLateJoin, fmtDateWeekday, friendlyError, initials, liveUrl, modeLabel, resultText } from '../lib/utils'
 import type { Result } from '../lib/types'
 
 type Tab = 'pairings' | 'results' | 'standings'
@@ -19,7 +20,7 @@ export default function Control() {
   const { id } = useParams()
   const nav = useNavigate()
   const { user } = useAuth()
-  const { tournament: t, players, games, loading, notFound, reload } = useTournament({ id })
+  const { tournament: t, players, games: serverGames, loading, notFound, reload } = useTournament({ id })
   const [tab, setTab] = useState<Tab>('pairings')
   const [sel, setSel] = useState(0)
   const [msg, setMsg] = useState('')
@@ -27,6 +28,42 @@ export default function Control() {
   const [playersOpen, setPlayersOpen] = useState(false)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [nextMsg, setNextMsg] = useState('')
+  const [pending, setPending] = useState<PendingResult[]>([])
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
+  const [syncing, setSyncing] = useState(false)
+  const flushing = useRef(false)
+
+  // results entered offline are shown straight away, even before they reach the server
+  const games = useMemo(() => {
+    if (!pending.length) return serverGames
+    const m = new Map(pending.map((p) => [p.gameId, p.result]))
+    return serverGames.map((g) => (m.has(g.id) ? { ...g, result: m.get(g.id) ?? null } : g))
+  }, [serverGames, pending])
+
+  useEffect(() => { if (id) setPending(readOutbox(id)) }, [id])
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+
+  const flush = useCallback(async () => {
+    if (!id || flushing.current) return
+    flushing.current = true; setSyncing(true)
+    const r = await flushOutbox(id)
+    setPending(readOutbox(id))
+    flushing.current = false; setSyncing(false)
+    if (r.sent) await reload()
+  }, [id, reload])
+
+  // retry when the connection returns, and every 15s while anything is waiting
+  useEffect(() => {
+    if (!pending.length) return
+    if (online) void flush()
+    const iv = setInterval(() => { void flush() }, 15000)
+    return () => clearInterval(iv)
+  }, [pending.length, online, flush])
 
   const pname = useMemo(() => new Map(players.map((p) => [p.id, p.name])), [players])
   const round = useMemo(
@@ -39,7 +76,7 @@ export default function Control() {
   if (notFound || !t) return <div className="notice">Tournament not found. <Link to="/tournaments">Back to tournaments</Link></div>
   if (t.owner_id !== user?.id) return <div className="notice">This tournament belongs to another organiser.</div>
 
-  const subline = `${FORMAT_LABEL[t.format]} · ${SPEED_LABEL[t.speed]} · ${players.length} players · ${fmtDateWeekday(t.event_date)}`
+  const subline = `${FORMAT_LABEL[t.format]} · ${SPEED_LABEL[t.speed]} · ${modeLabel(t)} · ${players.length} players · ${fmtDateWeekday(t.event_date)}`
 
   /* ---------------- lobby (not started yet) ---------------- */
   if (t.status === 'draft') {
@@ -91,20 +128,31 @@ export default function Control() {
     setBusy(true)
     const { error } = await supabase.from('games').update({ result: r }).eq('id', g.id)
     setBusy(false)
-    if (error) return setMsg(friendlyError(error))
+    if (error) {
+      if (isNetworkError(error)) {
+        queueResult(t!.id, g.id, r); setPending(readOutbox(t!.id))
+        return setMsg('No connection. The result is saved on this device and will sync automatically.')
+      }
+      return setMsg(friendlyError(error))
+    }
+    dropPending(t!.id, g.id); setPending(readOutbox(t!.id))
     const text = r === '1-0' ? `${white} wins` : r === '0-1' ? `${black} wins` : r ? 'Draw' : ''
     setMsg(r ? `Result recorded: ${text}.` : 'Result cleared.')
     reload()
   }
 
   async function next() {
-    setBusy(true); setMsg('')
+    setBusy(true); setMsg(''); setNextMsg('')
+    if (pending.length) {
+      await flush()
+      if (readOutbox(t!.id).length) { setBusy(false); return setNextMsg('Some results are still waiting to sync. Reconnect, then press Next round again.') }
+    }
     try {
-      const { finished: f } = await advanceRound(t!, players, games)
+      const { finished: f } = await advanceRound(t!, players, serverGames.map((x) => x))
       await reload()
       setSel(0); setTab('pairings')
       if (f) nav(`/tournaments/${t!.id}/standings`)
-    } catch (e) { setMsg(friendlyError(e)) }
+    } catch (e) { setNextMsg(friendlyError(e)) }
     setBusy(false)
   }
 
@@ -132,6 +180,16 @@ export default function Control() {
           <Link className="btn btn-outline btn-sm" to={`/tournaments/${t.id}/tv`}><Icon name="tv" size={14} /> TV display</Link>
         </div>
       </div>
+
+      {(pending.length > 0 || !online) && (
+        <div className="notice conn">
+          {!online && <b>You're offline. </b>}
+          {pending.length > 0
+            ? `${pending.length} result${pending.length === 1 ? '' : 's'} saved on this device. They'll sync automatically when the connection returns.`
+            : 'New results will be saved on this device until you reconnect. Please don\'t refresh this page.'}
+          {pending.length > 0 && online && <button className="btn btn-outline btn-sm" style={{ marginLeft: 10 }} onClick={() => void flush()} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
+        </div>
+      )}
 
       <div className="director-layout">
         <div className="board-column">
@@ -223,9 +281,10 @@ export default function Control() {
             <div className="panel-actions">
               {finished
                 ? <Link className="btn btn-outline btn-sm" to={`/tournaments/${t.id}/standings`}>Final standings</Link>
-                : <button className="btn btn-outline btn-sm" disabled={!allDone || busy} title={allDone ? '' : 'Enter all results first'} onClick={next}>{lastRound ? 'Finish tournament' : 'Next round'}</button>}
+                : <button className="btn btn-outline btn-sm" disabled={!allDone || busy || syncing} title={allDone ? '' : 'Enter all results first'} onClick={next}>{lastRound ? 'Finish tournament' : 'Next round'}</button>}
               <Link className="btn btn-outline btn-sm" to="/tournaments">Exit</Link>
             </div>
+            {nextMsg && <p className="panel-hint" style={{ marginTop: 10, color: 'var(--warn)' }}>{nextMsg}</p>}
             {!allDone && !finished && <p className="panel-hint" style={{ marginTop: 10 }}>{lastRound ? 'Finish' : 'Next round'} unlocks after all results are entered.</p>}
           </div>
         </aside>
