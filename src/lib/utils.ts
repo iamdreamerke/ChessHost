@@ -47,3 +47,7 @@ export const appUrl = () => window.location.origin + import.meta.env.BASE_URL
 export const joinUrl = (slug: string) => `${appUrl()}join/${slug}`
 export const tvUrl = (slug: string) => `${appUrl()}tv/${slug}`
 export const liveUrl = (slug: string) => `${appUrl()}live/${slug}`
+
+/** Late entries: Swiss only, while live, and before the final round (later rounds re-pair everyone anyway). */
+export const canLateJoin = (t: Pick<Tournament, 'status' | 'format' | 'current_round' | 'total_rounds'>) =>
+  t.status === 'live' && t.format === 'swiss' && t.current_round < t.total_rounds

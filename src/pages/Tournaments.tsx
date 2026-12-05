@@ -1,4 +1,5 @@
 import Icon from '../components/Icon'
+import { canLateJoin } from '../lib/utils'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
@@ -149,7 +150,7 @@ export default function Tournaments() {
                   <span className="more">{pl.length ? `${pl.length} player${pl.length === 1 ? '' : 's'} signed up` : 'No players yet'}</span>
                 </div>
                 <div className="event-actions">
-                  <button className="btn btn-outline btn-sm" onClick={() => setPlayersFor(t)}>{t.status === 'draft' ? 'Edit players' : 'View players'}</button>
+                  <button className="btn btn-outline btn-sm" onClick={() => setPlayersFor(t)}>{t.status === 'draft' || canLateJoin(t) ? 'Edit players' : 'View players'}</button>
                   {t.status === 'draft'
                     ? <button className="btn btn-primary btn-sm" onClick={() => start(t)}>Start tournament</button>
                     : <Link className="btn btn-primary btn-sm" to={`/tournaments/${t.id}`}>Open control room</Link>}

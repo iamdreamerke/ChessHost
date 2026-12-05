@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import Modal from '../Modal'
 import { supabase } from '../../lib/supabase'
-import { joinUrl, liveUrl } from '../../lib/utils'
+import { canLateJoin, joinUrl, liveUrl } from '../../lib/utils'
 import type { Tournament } from '../../lib/types'
 
 export default function InviteModal({ tournament, onClose, onChanged }: {
@@ -35,7 +35,13 @@ export default function InviteModal({ tournament, onClose, onChanged }: {
     setTimeout(() => setCopiedLive(false), 1800)
   }
 
-  const locked = tournament.status !== 'draft'
+  const lateOk = canLateJoin(tournament)
+  const locked = tournament.status === 'finished' || (tournament.status === 'live' && !lateOk)
+  const status = locked
+    ? (tournament.status === 'finished' ? 'This tournament has finished' : 'Late entries are only available in Swiss tournaments, before the final round')
+    : lateOk
+      ? (open ? `Late registration is open. New players are paired from round ${tournament.current_round + 1}` : 'Late registration is closed. Turn it on to let players join from the link')
+      : open ? 'Registration is currently open' : 'Registration is currently closed'
   return (
     <Modal open onClose={onClose} title="Invite Players" width={420}>
       <div style={{ textAlign: 'center' }}>
@@ -52,10 +58,10 @@ export default function InviteModal({ tournament, onClose, onChanged }: {
           <button className="btn btn-soft btn-sm" onClick={copyLive}>{copiedLive ? 'Copied' : 'Copy'}</button>
         </div>
         <p style={{ color: 'var(--muted)', fontSize: 11, margin: '16px 0 5px' }}>
-          {locked ? 'Registration closes when a tournament starts' : open ? 'Registration is currently open' : 'Registration is currently closed'}
+          {status}
         </p>
         <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, fontSize: 12, fontWeight: 500 }}>
-          <input type="checkbox" checked={open && !locked} disabled={locked} onChange={(e) => toggle(e.target.checked)} /> Accept new registrations
+          <input type="checkbox" checked={open && !locked} disabled={locked} onChange={(e) => toggle(e.target.checked)} /> {lateOk ? 'Accept late entries' : 'Accept new registrations'}
         </label>
       </div>
       <div className="modal-foot"><button className="btn btn-primary" onClick={onClose}>Done</button></div>

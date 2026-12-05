@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Modal from '../Modal'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../hooks/useAuth'
-import { friendlyError } from '../../lib/utils'
+import { canLateJoin, friendlyError } from '../../lib/utils'
 import type { Member, Player, Tournament } from '../../lib/types'
 
 export default function PlayersModal({ tournament, onClose, onChanged }: {
@@ -18,14 +18,17 @@ export default function PlayersModal({ tournament, onClose, onChanged }: {
   const [save, setSave] = useState(true)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [played, setPlayed] = useState<Set<string>>(new Set())
   const tid = tournament?.id
 
   const load = useCallback(async () => {
     if (!tid || !user) return
-    const [p, m] = await Promise.all([
+    const [p, m, g] = await Promise.all([
       supabase.from('players').select('*').eq('tournament_id', tid).order('created_at').order('name'),
       supabase.from('members').select('*').eq('owner_id', user.id).order('name'),
+      supabase.from('games').select('white_id,black_id').eq('tournament_id', tid),
     ])
+    setPlayed(new Set((g.data ?? []).flatMap((x: { white_id: string; black_id: string | null }) => [x.white_id, x.black_id]).filter(Boolean) as string[]))
     setPlayers((p.data ?? []) as Player[])
     setMembers((m.data ?? []) as Member[])
   }, [tid, user])
@@ -33,7 +36,9 @@ export default function PlayersModal({ tournament, onClose, onChanged }: {
   useEffect(() => { setText(''); setErr(''); load() }, [load])
 
   if (!tournament) return <Modal open={false} onClose={onClose}>{null}</Modal>
-  const locked = tournament.status !== 'draft'
+  const late = canLateJoin(tournament)                       // live Swiss: new players start next round
+  const locked = tournament.status === 'finished' || (tournament.status === 'live' && !late)
+  const live = tournament.status === 'live'
   const have = new Set(players.map((p) => p.name.toLowerCase()))
   const available = members.filter((m) => !have.has(m.name.toLowerCase()))
 
@@ -69,9 +74,14 @@ export default function PlayersModal({ tournament, onClose, onChanged }: {
     <Modal open onClose={onClose} title={`Players · ${tournament.name}`}>
       {err && <div className="notice">{err}</div>}
       {locked ? (
-        <div className="notice">Players are locked once a tournament has started.</div>
+        <div className="notice">{tournament.status === 'finished'
+          ? 'This tournament has finished.'
+          : tournament.format !== 'swiss'
+            ? 'Round robin and knockout fields are fixed once they start. Only Swiss tournaments accept late entries.'
+            : 'Late entries close in the final round.'}</div>
       ) : (
         <>
+          {late && <div className="notice ok">Tournament in progress. Players added now sit out round {tournament.current_round} and are paired from round {tournament.current_round + 1}.</div>}
           <div className="form-row">
             <label>Add player names</label>
             <textarea className="field" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Enter one name per line\nEmmanuel\nBrian\nFaith'} />
@@ -95,15 +105,15 @@ export default function PlayersModal({ tournament, onClose, onChanged }: {
           {players.length === 0 && <small>No players yet.</small>}
           {players.map((p) => (
             <div className="player-row" key={p.id}>
-              <span>{p.name}</span>
-              {!locked && <button onClick={() => remove(p.id)} aria-label={`Remove ${p.name}`}><Icon name="x" size={14} /></button>}
+              <span>{p.name}{live && !played.has(p.id) && <span className="tag" style={{ marginLeft: 8 }}>Joins next round</span>}</span>
+              {!locked && !played.has(p.id) && <button onClick={() => remove(p.id)} aria-label={`Remove ${p.name}`}><Icon name="x" size={14} /></button>}
             </div>
           ))}
         </div>
       </div>
       <div className="modal-foot">
         <button className="btn btn-outline" onClick={onClose}>Close</button>
-        {!locked && <button className="btn btn-primary" onClick={addNames} disabled={busy}>{busy ? 'Adding…' : 'Add players'}</button>}
+        {!locked && <button className="btn btn-primary" onClick={addNames} disabled={busy}>{busy ? 'Adding…' : late ? 'Add late players' : 'Add players'}</button>}
       </div>
     </Modal>
   )

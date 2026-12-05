@@ -9,7 +9,7 @@ import { useTournament } from '../hooks/useTournament'
 import { supabase } from '../lib/supabase'
 import { advanceRound, startTournament } from '../lib/actions'
 import { computeStandings, fmtPoints } from '../lib/standings'
-import { FORMAT_LABEL, SPEED_LABEL, boardClock, fmtDateWeekday, friendlyError, initials, liveUrl, resultText } from '../lib/utils'
+import { FORMAT_LABEL, SPEED_LABEL, boardClock, canLateJoin, fmtDateWeekday, friendlyError, initials, liveUrl, resultText } from '../lib/utils'
 import type { Result } from '../lib/types'
 
 type Tab = 'pairings' | 'results' | 'standings'
@@ -80,6 +80,8 @@ export default function Control() {
   const white = g ? pname.get(g.white_id) ?? '—' : '—'
   const black = g ? (g.black_id ? pname.get(g.black_id) ?? '—' : 'Bye') : '—'
   const done = round.filter((x) => x.result).length
+  const inRound = new Set(round.flatMap((x) => [x.white_id, x.black_id]).filter(Boolean) as string[])
+  const waiting = players.filter((p) => !inRound.has(p.id))        // registered late: paired from the next round
   const allDone = round.length > 0 && done === round.length
   const lastRound = t.current_round >= t.total_rounds
   const finished = t.status === 'finished'
@@ -124,6 +126,8 @@ export default function Control() {
         </div>
         <div className="play-head-actions">
           <span className={'status ' + (finished ? 'finished' : 'live')}>{finished ? 'Finished' : 'Live'}</span>
+          {canLateJoin(t) && <button className="btn btn-outline btn-sm" onClick={() => setPlayersOpen(true)}><Icon name="plus" size={14} /> Add player</button>}
+          {canLateJoin(t) && <button className="btn btn-outline btn-sm" onClick={() => setInviteOpen(true)}><Icon name="link" size={14} /> Late entry link</button>}
           <button className="btn btn-outline btn-sm" onClick={copyLive}>{copied ? <><Icon name="check" size={14} /> Copied</> : <><Icon name="eye" size={14} /> Spectator link</>}</button>
           <Link className="btn btn-outline btn-sm" to={`/tournaments/${t.id}/tv`}><Icon name="tv" size={14} /> TV display</Link>
         </div>
@@ -160,6 +164,12 @@ export default function Control() {
           {tab === 'pairings' && (
             <div className="director-tab">
               <div className="panel-title"><b>Round {t.current_round} · Pairings</b><span className="tag green">{done} / {round.length} done</span></div>
+              {waiting.length > 0 && !finished && (
+                <div className="late-box">
+                  <b>Joining next round ({waiting.length})</b>
+                  <div className="chip-row">{waiting.map((w) => <span className="tag" key={w.id}>{w.name}</span>)}</div>
+                </div>
+              )}
               <div className="pairing-list">
                 {round.map((x, i) => (
                   <button key={x.id} className={'pairing' + (i === idx ? ' selected' : '')} onClick={() => pick(i)}>
@@ -220,6 +230,8 @@ export default function Control() {
           </div>
         </aside>
       </div>
+      <PlayersModal tournament={playersOpen ? t : null} onClose={() => setPlayersOpen(false)} onChanged={reload} />
+      <InviteModal tournament={inviteOpen ? t : null} onClose={() => setInviteOpen(false)} onChanged={reload} />
     </div>
   )
 }

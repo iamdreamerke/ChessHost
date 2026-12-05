@@ -33,7 +33,7 @@ export default function Live() {
   const myGame = games.find((g) => g.round === t.current_round && (g.white_id === meId || g.black_id === meId))
 
   function myLine() {
-    if (!myGame) return t!.status === 'finished' ? 'The tournament has finished.' : 'No game for you this round.'
+    if (!myGame) return t!.status === 'finished' ? 'The tournament has finished.' : `You joined after this round was paired. You'll play from round ${t!.current_round + 1}.`
     const white = myGame.white_id === meId
     const oppId = white ? myGame.black_id : myGame.white_id
     if (!oppId) return `Round ${myGame.round}: you have a bye (1 point).`

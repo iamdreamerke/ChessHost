@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useTournament } from '../hooks/useTournament'
-import { FORMAT_LABEL, SPEED_LABEL, clockLabel, fmtDateShort, friendlyError, liveUrl } from '../lib/utils'
+import { FORMAT_LABEL, SPEED_LABEL, canLateJoin, clockLabel, fmtDateShort, friendlyError, liveUrl } from '../lib/utils'
 
 export default function Join() {
   const { slug } = useParams()
@@ -11,6 +11,7 @@ export default function Join() {
   const [name, setName] = useState('')
   const [err, setErr] = useState('')
   const [joined, setJoined] = useState<string | null>(null)
+  const [joinedRound, setJoinedRound] = useState<number | null>(null)   // set when joining a live tournament
   const [busy, setBusy] = useState(false)
 
   async function submit(e: FormEvent) {
@@ -20,10 +21,12 @@ export default function Join() {
     setBusy(false)
     if (error) return setErr(friendlyError(error))
     try { if (pid) localStorage.setItem(`chesshost:me:${slug}`, String(pid)) } catch { /* ignore */ }
+    setJoinedRound(t && t.status === 'live' ? t.current_round + 1 : null)
     setJoined(name.trim()); setName(''); reload()
   }
 
-  const closed = !t || t.status !== 'draft' || !t.registration_open
+  const late = !!t && canLateJoin(t)
+  const closed = !t || t.status === 'finished' || !t.registration_open || (t.status === 'live' && !late)
 
   return (
     <div className="auth-wrap">
@@ -38,11 +41,12 @@ export default function Join() {
             <p className="sub">{FORMAT_LABEL[t.format]} · {SPEED_LABEL[t.speed]} · {clockLabel(t)}<br />{fmtDateShort(t.event_date)}</p>
 
             {joined ? (
-              <><div className="notice ok" style={{ textAlign: 'center' }}>You're in, {joined}! See you at the board.</div><a className="btn btn-primary full-btn" href={liveUrl(t.slug)}>Follow live fixtures & standings</a></>
+              <><div className="notice ok" style={{ textAlign: 'center' }}>You're in, {joined}! {joinedRound ? `The current round is already underway, so you'll be paired from round ${joinedRound}.` : 'See you at the board.'}</div><a className="btn btn-primary full-btn" href={liveUrl(t.slug)}>Follow live fixtures & standings</a></>
             ) : closed ? (
-              <div className="notice" style={{ textAlign: 'center' }}>Registration is closed for this tournament.</div>
+              <div className="notice" style={{ textAlign: 'center' }}>{t && t.status === 'live' ? (t.format === 'swiss' ? 'This tournament is underway and late entries are closed. Ask the organiser to let you in.' : 'This tournament has already started.') : 'Registration is closed for this tournament.'}</div>
             ) : (
               <form onSubmit={submit}>
+                {late && t && <div className="notice ok">Tournament in progress. You'll be paired from round {t.current_round + 1}.</div>}
                 {err && <div className="notice">{err}</div>}
                 <div className="form-row"><label>Your name</label><input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Brian Kimani" maxLength={40} required autoFocus /></div>
                 <button className="btn btn-primary full-btn" disabled={busy}>{busy ? 'Joining…' : 'Join tournament'}</button>

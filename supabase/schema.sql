@@ -118,7 +118,10 @@ declare t public.tournaments; pid uuid; n text := btrim(p_name);
 begin
   select * into t from public.tournaments where slug = p_slug;
   if not found then raise exception 'Tournament not found'; end if;
-  if t.status <> 'draft' or not t.registration_open then raise exception 'Registration is closed'; end if;
+  if t.status = 'finished' or not t.registration_open then raise exception 'Registration is closed'; end if;
+  if t.status = 'live' and (t.format <> 'swiss' or t.current_round >= t.total_rounds) then
+    raise exception 'Late entries are not available for this tournament';
+  end if;
   if length(n) < 2 or length(n) > 40 then raise exception 'Enter a name between 2 and 40 characters'; end if;
   if exists (select 1 from public.players where tournament_id = t.id and lower(name) = lower(n)) then
     raise exception 'That name is already registered';

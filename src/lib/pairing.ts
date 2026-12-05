@@ -72,8 +72,15 @@ function swiss(players: Player[], games: Game[], round: number): Pairing[] {
   let bye: Player | undefined
   if (pool.length % 2) {
     const hadBye = new Set(games.filter((g) => !g.black_id).map((g) => g.white_id))
+    // prefer players who have already played; a late entrant shouldn't get a free point for their first round
+    const hasPlayed = new Set(games.flatMap((g) => [g.white_id, g.black_id]).filter(Boolean) as string[])
     for (let i = pool.length - 1; i >= 0; i--) {
-      if (!hadBye.has(pool[i].id)) { bye = pool[i]; break }
+      if (!hadBye.has(pool[i].id) && hasPlayed.has(pool[i].id)) { bye = pool[i]; break }
+    }
+    if (!bye) {
+      for (let i = pool.length - 1; i >= 0; i--) {
+        if (!hadBye.has(pool[i].id)) { bye = pool[i]; break }
+      }
     }
     bye ??= pool[pool.length - 1]
     pool = pool.filter((p) => p !== bye)
