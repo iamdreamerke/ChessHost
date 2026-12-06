@@ -396,3 +396,50 @@ select option{background:#1b1b1b;color:#eee}
 .late-box .chip-row{margin:8px 0 0}
 
 .control .notice.conn{max-width:1280px;margin:0 auto 14px;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.control .notice.conn.bad{border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.08);color:var(--neg)}
+
+/* control room: selected-board card (replaces the decorative board) */
+.director-layout{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)!important;max-width:1100px!important}
+.board-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px;align-self:start}
+.bc-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;font-weight:500}
+.bc-head i{font-style:normal;color:var(--muted);font-weight:400}
+.bc-players{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;padding:18px 8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.bc-side{text-align:center;min-width:0}
+.bc-side small{display:block;color:var(--muted);font-size:11.5px;margin-bottom:3px}
+.bc-side b{display:block;font-size:20px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.bc-vs{color:var(--dim);font-size:12px}
+.bc-status{text-align:center;color:var(--muted);margin:16px 0 4px}
+.bc-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;justify-content:center}
+@media(max-width:760px){.director-layout{grid-template-columns:1fr!important}.bc-side b{font-size:17px}}
+
+/* ---------- chess clock (full screen) ---------- */
+.clock-page{position:fixed;inset:0;z-index:10;display:grid;grid-template-rows:1fr auto 1fr;background:#0d0d0d;color:#fff;user-select:none;-webkit-user-select:none;touch-action:manipulation;overscroll-behavior:none}
+.clock-side{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;min-height:0;background:#161616;color:#8c8c8c;transition:background .12s,color .12s}
+.clock-side.active{background:#f2f2f2;color:#111}
+.clock-side.active.low{background:#ffd9d4;color:#7a1410}
+.clock-side.flag{background:#8a1f1a;color:#fff}
+.clock-side.paused{opacity:.65}
+.cs-name{font-size:clamp(14px,3.4vw,26px);font-weight:500}
+.cs-time{font:500 clamp(60px,21vw,230px)/1 var(--mono);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cs-meta{font-size:clamp(11px,2.3vw,16px);opacity:.75}
+.clock-bar{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;padding:10px;background:#0a0a0a;border-top:1px solid #262626;border-bottom:1px solid #262626}
+.cbtn{height:40px;padding:0 13px;border:1px solid #333;border-radius:10px;display:inline-flex;align-items:center;gap:7px;background:#1a1a1a;color:#ddd;font-weight:500;font-size:13px;white-space:nowrap}
+.cbtn:hover{background:#242424}
+.cbtn.primary{background:#f2f2f2;color:#111;border-color:#f2f2f2}
+.cbtn.on{border-color:#aaa}
+.clock-sub{position:absolute;left:0;right:0;top:50%;transform:translateY(calc(-50% - 36px));text-align:center;font-size:11px;color:#777;pointer-events:none}
+.chip-btn.on{background:#f2f2f2;color:#111;border-color:#f2f2f2}
+@media(orientation:portrait){.clock-page[data-f2f="1"] .clock-side.top{transform:rotate(180deg)}}
+@media(orientation:landscape) and (max-height:560px),(orientation:landscape) and (min-width:900px){
+  .clock-page{grid-template-rows:1fr;grid-template-columns:1fr auto 1fr}
+  .clock-bar{flex-direction:column;border:0;border-left:1px solid #262626;border-right:1px solid #262626;width:190px}
+  .cbtn{width:100%;justify-content:flex-start}
+  .cs-time{font-size:clamp(48px,13vw,210px)}
+  .clock-sub{display:none}
+}
+
+/* pwa */
+.status.offline{color:var(--warn)}
+.status.offline::before{background:var(--warn)}
+.notice.update{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 32px 0}
+@media(max-width:760px){.notice.update{margin:10px 14px 0}}

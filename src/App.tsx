@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
 import { useAuth } from './hooks/useAuth'
 import { isConfigured } from './lib/supabase'
+import Clock from './pages/Clock'
 import Control from './pages/Control'
 import Join from './pages/Join'
 import Live from './pages/Live'
@@ -45,6 +46,8 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/join/:slug" element={<Join />} />
       <Route path="/tv/:slug" element={<PublicTv />} />
+      <Route path="/clock" element={<Clock />} />
+      <Route path="/clock/:tid/:gid" element={<Clock />} />
       <Route path="/live/:slug" element={<Live />} />
       <Route element={<RequireAuth><Layout /></RequireAuth>}>
         <Route path="/" element={<Navigate to="/tournaments" replace />} />

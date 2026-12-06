@@ -15,6 +15,19 @@ interface AuthCtx {
 const Ctx = createContext<AuthCtx>(null as unknown as AuthCtx)
 export const useAuth = () => useContext(Ctx)
 
+function readStoredSession(): Session | null {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && /^sb-.+-auth-token$/.test(k)) {
+        const v = JSON.parse(localStorage.getItem(k) ?? 'null')
+        if (v?.user?.id) return v as Session
+      }
+    }
+  } catch { /* ignore */ }
+  return null
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -22,8 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isConfigured) return
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session)
+    supabase.auth.getSession().then(({ data, error }) => {
+      let s = data.session
+      // offline with an expired token: the refresh can't happen, but the saved sign-in is still the organiser's
+      if (!s && (error || !navigator.onLine)) s = readStoredSession()
+      setSession(s)
       setLoading(false)
     })
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
@@ -33,8 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id
   const refreshProfile = useCallback(async () => {
     if (!userId) return setProfile(null)
+    const k = `chesshost:profile:${userId}`
+    try { const c = localStorage.getItem(k); if (c) setProfile(JSON.parse(c) as Profile) } catch { /* ignore */ }   // instant, and works offline
+    if (!navigator.onLine) return
     const { data } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
-    setProfile((data as Profile) ?? null)
+    if (data) { setProfile(data as Profile); try { localStorage.setItem(k, JSON.stringify(data)) } catch { /* ignore */ } }
   }, [userId])
 
   useEffect(() => { refreshProfile() }, [refreshProfile])

@@ -1,14 +1,13 @@
 import Icon from '../components/Icon'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import ChessBoard from '../components/ChessBoard'
 import InviteModal from '../components/modals/InviteModal'
 import PlayersModal from '../components/modals/PlayersModal'
 import { useAuth } from '../hooks/useAuth'
 import { useTournament } from '../hooks/useTournament'
 import { supabase } from '../lib/supabase'
 import { advanceRound, startTournament } from '../lib/actions'
-import { dropPending, flushOutbox, isNetworkError, queueResult, readOutbox, type PendingResult } from '../lib/outbox'
+import { queueOp } from '../lib/offline'
 import { computeStandings, fmtPoints } from '../lib/standings'
 import { FORMAT_LABEL, SPEED_LABEL, boardClock, canLateJoin, fmtDateWeekday, friendlyError, initials, liveUrl, modeLabel, resultText } from '../lib/utils'
 import type { Result } from '../lib/types'
@@ -20,7 +19,7 @@ export default function Control() {
   const { id } = useParams()
   const nav = useNavigate()
   const { user } = useAuth()
-  const { tournament: t, players, games: serverGames, loading, notFound, reload } = useTournament({ id })
+  const { tournament: t, players, games, loading, notFound, unreachable, reload, pending, online, syncing, syncError, flush, discard } = useTournament({ id })
   const [tab, setTab] = useState<Tab>('pairings')
   const [sel, setSel] = useState(0)
   const [msg, setMsg] = useState('')
@@ -29,41 +28,6 @@ export default function Control() {
   const [inviteOpen, setInviteOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const [nextMsg, setNextMsg] = useState('')
-  const [pending, setPending] = useState<PendingResult[]>([])
-  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine)
-  const [syncing, setSyncing] = useState(false)
-  const flushing = useRef(false)
-
-  // results entered offline are shown straight away, even before they reach the server
-  const games = useMemo(() => {
-    if (!pending.length) return serverGames
-    const m = new Map(pending.map((p) => [p.gameId, p.result]))
-    return serverGames.map((g) => (m.has(g.id) ? { ...g, result: m.get(g.id) ?? null } : g))
-  }, [serverGames, pending])
-
-  useEffect(() => { if (id) setPending(readOutbox(id)) }, [id])
-  useEffect(() => {
-    const on = () => setOnline(true), off = () => setOnline(false)
-    window.addEventListener('online', on); window.addEventListener('offline', off)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
-  }, [])
-
-  const flush = useCallback(async () => {
-    if (!id || flushing.current) return
-    flushing.current = true; setSyncing(true)
-    const r = await flushOutbox(id)
-    setPending(readOutbox(id))
-    flushing.current = false; setSyncing(false)
-    if (r.sent) await reload()
-  }, [id, reload])
-
-  // retry when the connection returns, and every 15s while anything is waiting
-  useEffect(() => {
-    if (!pending.length) return
-    if (online) void flush()
-    const iv = setInterval(() => { void flush() }, 15000)
-    return () => clearInterval(iv)
-  }, [pending.length, online, flush])
 
   const pname = useMemo(() => new Map(players.map((p) => [p.id, p.name])), [players])
   const round = useMemo(
@@ -73,6 +37,7 @@ export default function Control() {
   const rows = useMemo(() => computeStandings(players, games), [players, games])
 
   if (loading) return <div className="spinner">Loading…</div>
+  if (unreachable) return <div className="notice">You're offline, and this tournament isn't saved on this device yet. Open it once while online and it will work offline after that. <Link to="/tournaments">Back</Link></div>
   if (notFound || !t) return <div className="notice">Tournament not found. <Link to="/tournaments">Back to tournaments</Link></div>
   if (t.owner_id !== user?.id) return <div className="notice">This tournament belongs to another organiser.</div>
 
@@ -99,7 +64,7 @@ export default function Control() {
               disabled={busy}
               onClick={async () => {
                 setBusy(true); setMsg('')
-                try { await startTournament(t, players); await reload() } catch (e) { setMsg(friendlyError(e)) }
+                try { startTournament(t, players) } catch (e) { setMsg(friendlyError(e)) }
                 setBusy(false)
               }}
             >Start tournament</button>
@@ -123,37 +88,21 @@ export default function Control() {
   const lastRound = t.current_round >= t.total_rounds
   const finished = t.status === 'finished'
 
-  async function record(r: Result | null) {
+  function record(r: Result | null) {
     if (!g) return
-    setBusy(true)
-    const { error } = await supabase.from('games').update({ result: r }).eq('id', g.id)
-    setBusy(false)
-    if (error) {
-      if (isNetworkError(error)) {
-        queueResult(t!.id, g.id, r); setPending(readOutbox(t!.id))
-        return setMsg('No connection. The result is saved on this device and will sync automatically.')
-      }
-      return setMsg(friendlyError(error))
-    }
-    dropPending(t!.id, g.id); setPending(readOutbox(t!.id))
+    queueOp(t!.id, { kind: 'result', gameId: g.id, result: r })
     const text = r === '1-0' ? `${white} wins` : r === '0-1' ? `${black} wins` : r ? 'Draw' : ''
-    setMsg(r ? `Result recorded: ${text}.` : 'Result cleared.')
-    reload()
+    const saved = r ? `Result recorded: ${text}.` : 'Result cleared.'
+    setMsg(online ? saved : `${saved} Saved on this device, it will sync when you're back online.`)
   }
 
-  async function next() {
-    setBusy(true); setMsg(''); setNextMsg('')
-    if (pending.length) {
-      await flush()
-      if (readOutbox(t!.id).length) { setBusy(false); return setNextMsg('Some results are still waiting to sync. Reconnect, then press Next round again.') }
-    }
+  function next() {
+    setMsg(''); setNextMsg('')
     try {
-      const { finished: f } = await advanceRound(t!, players, serverGames.map((x) => x))
-      await reload()
+      const { finished: f } = advanceRound(t!, players, games)
       setSel(0); setTab('pairings')
       if (f) nav(`/tournaments/${t!.id}/standings`)
     } catch (e) { setNextMsg(friendlyError(e)) }
-    setBusy(false)
   }
 
   async function copyLive() {
@@ -181,40 +130,60 @@ export default function Control() {
         </div>
       </div>
 
-      {(pending.length > 0 || !online) && (
-        <div className="notice conn">
-          {!online && <b>You're offline. </b>}
-          {pending.length > 0
-            ? `${pending.length} result${pending.length === 1 ? '' : 's'} saved on this device. They'll sync automatically when the connection returns.`
-            : 'New results will be saved on this device until you reconnect. Please don\'t refresh this page.'}
-          {pending.length > 0 && online && <button className="btn btn-outline btn-sm" style={{ marginLeft: 10 }} onClick={() => void flush()} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
+      {(pending > 0 || !online || syncError) && (
+        <div className={'notice conn' + (syncError ? ' bad' : '')}>
+          {syncError ? (
+            <>
+              <b>Couldn't sync. </b>{syncError}
+              <button className="btn btn-outline btn-sm" style={{ marginLeft: 10 }} onClick={() => void flush()}>Retry</button>
+              <button className="btn btn-outline btn-sm btn-danger" onClick={() => { if (confirm('Discard the changes saved on this device?')) void discard() }}>Discard</button>
+            </>
+          ) : (
+            <>
+              {!online && <b>You're offline. </b>}
+              {pending > 0
+                ? `${pending} change${pending === 1 ? '' : 's'} saved on this device, ${online ? 'syncing…' : 'they will sync automatically when the connection returns.'}`
+                : 'Results and new rounds are saved on this device and sync when you reconnect.'}
+              {pending > 0 && online && <button className="btn btn-outline btn-sm" style={{ marginLeft: 10 }} onClick={() => void flush()} disabled={syncing}>{syncing ? 'Syncing…' : 'Sync now'}</button>}
+            </>
+          )}
         </div>
       )}
 
       <div className="director-layout">
-        <div className="board-column">
-          <div className="board-player top-player">
-            <span className="board-avatar">{initials(black)}</span>
-            <div><b>{black}</b><small>Black · Board {two(g?.board ?? 1)}</small></div>
-            <strong className="clock">{boardClock(t)}</strong>
-          </div>
-          <ChessBoard />
-          <div className="board-player bottom-player">
-            <span className="board-avatar green-avatar">{initials(white)}</span>
-            <div><b>{white}</b><small>White · Board {two(g?.board ?? 1)}</small></div>
-            <strong className="clock active-clock">{boardClock(t)}</strong>
-          </div>
-          <div className="board-toolbar">
+        <section className="board-card">
+          <div className="bc-head">
             <button className="tool-btn" title="Previous board" onClick={() => go(-1)}><Icon name="chevron-left" /></button>
-            <span>BOARD {two(g?.board ?? 1)} OF {two(round.length)}</span>
+            <span>Board {two(g?.board ?? 1)} <i>of {two(round.length)}</i></span>
             <button className="tool-btn" title="Next board" onClick={() => go(1)}><Icon name="chevron-right" /></button>
-            <Link className="tool-btn" to={`/tournaments/${t.id}/standings`} title="Standings"><Icon name="chart" /></Link>
           </div>
-        </div>
+          <div className="bc-players">
+            <div className="bc-side"><small>White</small><b>{white}</b></div>
+            <div className="bc-vs">vs</div>
+            <div className="bc-side"><small>Black</small><b>{black}</b></div>
+          </div>
+          {g && !g.black_id ? (
+            <p className="panel-hint" style={{ textAlign: 'center', margin: '18px 0' }}>{white} has a bye this round and receives a point automatically.</p>
+          ) : (
+            <>
+              <div className="bc-status">{g?.result ? <>Result <b className="num">{resultText(g.result)}</b></> : 'In progress'}</div>
+              <div className="result-options">
+                    <button className={'result-option' + (g?.result === '1-0' ? ' picked' : '')} disabled={busy || finished} onClick={() => record('1-0')}><span>1 — 0</span><b>White wins</b><small>{white}</small></button>
+                    <button className={'result-option' + (g?.result === '1/2-1/2' ? ' picked' : '')} disabled={busy || finished || t.format === 'knockout'} onClick={() => record('1/2-1/2')}><span>½ — ½</span><b>Draw</b><small>{t.format === 'knockout' ? 'Not allowed in knockout' : 'Both players'}</small></button>
+                    <button className={'result-option' + (g?.result === '0-1' ? ' picked' : '')} disabled={busy || finished} onClick={() => record('0-1')}><span>0 — 1</span><b>Black wins</b><small>{black}</small></button>
+                  </div>
+              <div className="bc-actions">
+                {g?.result && !finished && <button className="btn btn-outline btn-sm" onClick={() => record(null)}>Clear result</button>}
+                {g && !finished && <Link className="btn btn-outline btn-sm" to={`/clock/${t.id}/${g.id}`}><Icon name="clock" size={14} /> Open chess clock</Link>}
+              </div>
+            </>
+          )}
+          <div className="result-message">{msg || 'Pick the result when the game ends. It saves on this device first, then syncs.'}</div>
+        </section>
 
         <aside className="game-panel">
           <div className="panel-tabs">
-            {(['pairings', 'results', 'standings'] as Tab[]).map((k) => (
+            {(['pairings', 'standings'] as Tab[]).map((k) => (
               <button key={k} className={'panel-tab' + (tab === k ? ' active' : '')} onClick={() => setTab(k)}>{k[0].toUpperCase() + k.slice(1)}</button>
             ))}
           </div>
@@ -242,26 +211,6 @@ export default function Control() {
             </div>
           )}
 
-          {tab === 'results' && (
-            <div className="director-tab">
-              <div className="panel-title"><b>Enter Board {two(g?.board ?? 1)} result</b><span className="tag amber">Manual</span></div>
-              {g && !g.black_id ? (
-                <p className="panel-hint">{white} has a bye this round and receives a point automatically.</p>
-              ) : (
-                <>
-                  <p className="panel-hint">Select the result reported by the players or arbiter.</p>
-                  <div className="result-options">
-                    <button className={'result-option' + (g?.result === '1-0' ? ' picked' : '')} disabled={busy || finished} onClick={() => record('1-0')}><span>1 — 0</span><b>White wins</b><small>{white}</small></button>
-                    <button className={'result-option' + (g?.result === '1/2-1/2' ? ' picked' : '')} disabled={busy || finished || t.format === 'knockout'} onClick={() => record('1/2-1/2')}><span>½ — ½</span><b>Draw</b><small>{t.format === 'knockout' ? 'Not allowed in knockout' : 'Both players'}</small></button>
-                    <button className={'result-option' + (g?.result === '0-1' ? ' picked' : '')} disabled={busy || finished} onClick={() => record('0-1')}><span>0 — 1</span><b>Black wins</b><small>{black}</small></button>
-                  </div>
-                  {g?.result && !finished && <button className="btn btn-outline btn-sm" style={{ marginTop: 10 }} onClick={() => record(null)}>Clear result</button>}
-                </>
-              )}
-              <div className="result-message">{msg || (g?.result ? `Current result: ${resultText(g.result)}` : 'No result submitted yet.')}</div>
-            </div>
-          )}
-
           {tab === 'standings' && (
             <div className="director-tab">
               <div className="panel-title"><b>Top standings</b><span className="tag green">Round {t.current_round}</span></div>
@@ -281,7 +230,7 @@ export default function Control() {
             <div className="panel-actions">
               {finished
                 ? <Link className="btn btn-outline btn-sm" to={`/tournaments/${t.id}/standings`}>Final standings</Link>
-                : <button className="btn btn-outline btn-sm" disabled={!allDone || busy || syncing} title={allDone ? '' : 'Enter all results first'} onClick={next}>{lastRound ? 'Finish tournament' : 'Next round'}</button>}
+                : <button className="btn btn-outline btn-sm" disabled={!allDone || busy} title={allDone ? '' : 'Enter all results first'} onClick={next}>{lastRound ? 'Finish tournament' : 'Next round'}</button>}
               <Link className="btn btn-outline btn-sm" to="/tournaments">Exit</Link>
             </div>
             {nextMsg && <p className="panel-hint" style={{ marginTop: 10, color: 'var(--warn)' }}>{nextMsg}</p>}

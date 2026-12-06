@@ -72,3 +72,23 @@ Limits: keep the control room tab open (don't refresh it while offline), and use
 ## Free for everyone
 
 There are no plans, payments or limits. Run `supabase/migration-open-access.sql` once to remove the old limits from an existing database.
+
+## Install as an app, and work offline
+
+ChessHost is a progressive web app. On a phone or laptop open the site and use **Install app** in the sidebar (Chrome, Edge, Android), or on iPhone: Share → **Add to Home Screen**. Once installed (or even just opened once online) it loads with no internet.
+
+**What works offline** (organiser device)
+- Open the control room, enter results, start a tournament, and **generate the next round's pairings**. Everything is saved on the device first and shown immediately, then synced in order when the connection returns (a banner shows what is waiting; **Sync now** forces it).
+- The tournaments list, standings, TV display and the chess clock.
+- Open each tournament once while online so it is saved on the device.
+
+**What needs a connection:** adding or editing players, invite/QR sign-ups, spectator pages for other people, and generating certificates for the first time (the artwork is then cached).
+
+**Use one device** for results during an outage. If two devices change the same round while offline, the second to sync is rejected and you can retry or discard its changes.
+
+When a new version is deployed, a banner offers **Refresh to update**. It never reloads on its own in the middle of a game.
+
+## Chess clock
+
+`/clock` (also in the sidebar) is a full-screen clock for over-the-board games: increment or delay, move counter, pause, low-time warning beeps, flag detection, screen kept awake, and **Face to face** mode that turns the top player's half upside down so the phone can lie flat between two players. Tap your own half after your move, or press Space on a laptop. It keeps exact time even if the screen locks or the page reloads.
+From a board in the control room, **Open chess clock** uses that board's names and the tournament's time control, and records the result straight into the tournament (saved offline too).

@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { startTournament } from '../lib/actions'
+import { onOpsChanged, withPendingPatches } from '../lib/offline'
 import CreateTournamentModal from '../components/modals/CreateTournamentModal'
 import InviteModal from '../components/modals/InviteModal'
 import PlayersModal from '../components/modals/PlayersModal'
@@ -17,7 +18,9 @@ import type { Player, Tournament } from '../lib/types'
 export default function Tournaments() {
   const { user } = useAuth()
   const nav = useNavigate()
-  const [ts, setTs] = useState<Tournament[]>([])
+  const [tsRaw, setTsRaw] = useState<Tournament[]>([])
+  const [tick, setTick] = useState(0)
+  const [offlineCopy, setOfflineCopy] = useState(false)
   const [players, setPlayers] = useState<Player[]>([])
   const [gamesPlayed, setGamesPlayed] = useState<Record<string, number>>({})
   const [loading, setLoading] = useState(true)
@@ -27,28 +30,46 @@ export default function Tournaments() {
   const [inviteFor, setInviteFor] = useState<Tournament | null>(null)
   const [certFor, setCertFor] = useState<Tournament | null>(null)
 
+  const cacheKey = user ? `chesshost:list:${user.id}` : ''
   const load = useCallback(async () => {
     if (!user) return
-    const { data } = await supabase
+    let cachedCopy = false
+    try {
+      const c = JSON.parse(localStorage.getItem(cacheKey) ?? 'null')
+      if (c) { setTsRaw(c.ts); setPlayers(c.players); setGamesPlayed(c.gamesPlayed); setLoading(false); cachedCopy = true }
+    } catch { /* ignore */ }
+    if (!navigator.onLine) { setOfflineCopy(cachedCopy); setLoading(false); return }
+    const { data, error } = await supabase
       .from('tournaments').select('*').eq('owner_id', user.id)
       .order('event_date', { ascending: false }).order('created_at', { ascending: false })
+    if (error) {                       // no connection: keep showing the last copy saved on this device
+      setOfflineCopy(cachedCopy)
+      setLoading(false)
+      return
+    }
+    setOfflineCopy(false)
     const list = (data ?? []) as Tournament[]
-    setTs(list)
+    setTsRaw(list)
     const ids = list.map((t) => t.id)
+    let pl: Player[] = []
+    let counts: Record<string, number> = {}
     if (ids.length) {
       const [p, g] = await Promise.all([
         supabase.from('players').select('*').in('tournament_id', ids).order('created_at').order('name'),
         supabase.from('games').select('tournament_id').in('tournament_id', ids).not('result', 'is', null),
       ])
-      setPlayers((p.data ?? []) as Player[])
-      const counts: Record<string, number> = {}
+      pl = (p.data ?? []) as Player[]
       ;(g.data ?? []).forEach((r: { tournament_id: string }) => { counts[r.tournament_id] = (counts[r.tournament_id] ?? 0) + 1 })
-      setGamesPlayed(counts)
-    } else { setPlayers([]); setGamesPlayed({}) }
+    }
+    setPlayers(pl); setGamesPlayed(counts)
+    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: list, players: pl, gamesPlayed: counts })) } catch { /* ignore */ }
     setLoading(false)
-  }, [user])
+  }, [user, cacheKey])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => onOpsChanged(() => setTick((x) => x + 1)), [])
+  useEffect(() => { const on = () => void load(); window.addEventListener('online', on); return () => window.removeEventListener('online', on) }, [load])
+  const ts = useMemo(() => tsRaw.map(withPendingPatches), [tsRaw, tick])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const byT = useMemo(() => {
     const m = new Map<string, Player[]>()
@@ -90,6 +111,7 @@ export default function Tournaments() {
       </div>
 
       {msg && <div className="notice">{msg}</div>}
+      {offlineCopy && <div className="notice">You're offline. Showing the last copy saved on this device.</div>}
 
       <div className="stats">
         <div className="stat"><div className="stat-top">Total tournaments</div><div className="stat-num">{ts.length}</div><div className="stat-note">Across your community</div></div>
